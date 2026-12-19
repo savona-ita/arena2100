@@ -42,6 +42,10 @@ const cv=document.getElementById('c');let ctx=cv.getContext('2d');
 const VW=720,HUD=56,AW=640,AH=1400,OX=40;
 // VH cambia solo in partita col dito: più alto col telefono in verticale, più basso (più ingrandito) in orizzontale
 let VH=600,VIEWH=VH-HUD;
+// POR: menu col telefono in verticale. Le schermate orizzontali vengono disegnate fuori schermo e ricomposte a pezzi, più grandi, su una tela verticale larga PW
+let POR=false,PW=480,PH=800,KM=1,REG=[],offCv=null;
+function menuState(){return state=='title'||state=='rules'||state=='lineup'||state=='comp'}
+const wantPor=()=>innerHeight>innerWidth*1.1&&menuState();
 const GOALW=150,GL=AW/2-GOALW/2,GR=AW/2+GOALW/2,BR=7,PR=12,HALF=90;
 const SY=[0.3,0.4,0.5,0.6,0.7].map(f=>f*AH);
 const WARPY=[0.18*AH,0.82*AH],ELECY=[0.09*AH,0.91*AH];
@@ -67,7 +71,9 @@ let TM=!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches),touchAx=[0,
 
 // la risoluzione interna è limitata a 3 volte quella logica: oltre non si vede differenza e su schermi 4K si risparmiano milioni di pixel per fotogramma
 let CACHE={};
-function resize(){const dpr=window.devicePixelRatio||1;const s=Math.min(innerWidth/VW,innerHeight/VH),tall=VH>600;document.getElementById('wrap').style.alignItems=tall?'flex-start':'center';document.body.classList.toggle('tall',tall);k=Math.min(s*dpr,3);cv.style.width=(VW*s)+'px';cv.style.height=(VH*s)+'px';cv.width=Math.round(VW*k);cv.height=Math.round(VH*k);K0=k;CACHE={}}
+function resize(){const dpr=window.devicePixelRatio||1;POR=wantPor();
+ if(POR){PH=Math.max(700,Math.round(PW*innerHeight/innerWidth));const s=Math.min(innerWidth/PW,innerHeight/PH);KM=Math.min(s*dpr,3);cv.style.width=(PW*s)+'px';cv.style.height=(PH*s)+'px';cv.width=Math.round(PW*KM);cv.height=Math.round(PH*KM);K0=Math.min(3,KM*1.6);CACHE={};document.getElementById('wrap').style.alignItems='center';document.body.classList.remove('tall');return}
+const s=Math.min(innerWidth/VW,innerHeight/VH),tall=VH>600;document.getElementById('wrap').style.alignItems=tall?'flex-start':'center';document.body.classList.toggle('tall',tall);k=Math.min(s*dpr,3);cv.style.width=(VW*s)+'px';cv.style.height=(VH*s)+'px';cv.width=Math.round(VW*k);cv.height=Math.round(VH*k);K0=k;CACHE={}}
 addEventListener('resize',resize);resize();
 
 /* ---------- audio ---------- */
@@ -276,8 +282,38 @@ const GAMEKEYS=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'];
 addEventListener('keydown',e=>{if(GAMEKEYS.includes(e.code))e.preventDefault();if(e.repeat)return;TM=false;K[e.code]=true;onDown(e.code)});
 addEventListener('keyup',e=>{K[e.code]=false;onUp(e.code)});
 addEventListener('blur',()=>{for(const k in K)K[k]=false;if(state=='play')paused=true});
-function toLocal(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*VW,(e.clientY-r.top)/r.height*VH]}
-cv.addEventListener('pointermove',e=>{[mouseX,mouseY]=toLocal(e);if(rDrag&&rDrag.id==e.pointerId&&state=='rules'){const r=cv.getBoundingClientRect(),d=(e.clientY-rDrag.y)/r.height*VH;if(Math.abs(d)>4)rDrag.moved=true;rulesScroll=clamp(rDrag.s-d,0,rulesMax);return}if(state=='lineup'){if(LU.shop){const r=shopRowAt(mouseX,mouseY);if(r>=0)LU.shop.row=r;return}if(LU.tac)return;const i=luAt(mouseX,mouseY);if(i>=0)LU.cur=i}});
+function toLocal(e){const r=cv.getBoundingClientRect();if(!POR)return[(e.clientX-r.left)/r.width*VW,(e.clientY-r.top)/r.height*VH];
+ const px=(e.clientX-r.left)/r.width*PW,py=(e.clientY-r.top)/r.height*PH;if(state=='rules')return[px,py];
+ for(let i=REG.length-1;i>=0;i--){const g=REG[i],m=8;if(px>=g.dx-m&&px<=g.dx+g.sw*g.s+m&&py>=g.dy-m&&py<=g.dy+g.sh*g.s+m)return[g.sx+clamp((px-g.dx)/g.s,0,g.sw),g.sy+clamp((py-g.dy)/g.s,0,g.sh)]}return[-999,-999]}
+// da coordinate della schermata orizzontale a punto dello schermo (serve per mettere il campo del nome sopra il riquadro)
+function l2s(x,y){const r=cv.getBoundingClientRect();if(!POR)return[r.left+x*r.width/VW,r.top+y*r.height/VH,r.width/VW];const k=r.width/PW;
+ for(const g of REG)if(x>=g.sx&&x<=g.sx+g.sw&&y>=g.sy&&y<=g.sy+g.sh)return[r.left+(g.dx+(x-g.sx)*g.s)*k,r.top+(g.dy+(y-g.sy)*g.s)*k,g.s*k];return[r.left,r.top,k]}
+function backB(){return POR?{x:PW/2-90,y:PH-58,w:180,h:40}:BTN.back}
+function bgP(y0){let sw=FW,sh=PH*FW/PW;if(sh>FH-80){sh=FH-80;sw=sh*PW/PH}y0=clamp(y0,0,FH-40-sh);ctx.drawImage(floorCv,(FW-sw)/2*RS,(y0+40)*RS,sw*RS,sh*RS,0,0,PW,PH);ctx.fillStyle='rgba(4,6,9,0.82)';ctx.fillRect(0,0,PW,PH)}
+// impaginazione verticale: righe di pezzi della schermata orizzontale [x,y,larghezza,altezza], m = ingrandimento massimo
+function layoutP(){let R;const nm=[[VW/2-234,196,468,178]],B=(b,m)=>[b.x-m,b.y-m,b.w+2*m,b.h+2*m];
+ if(state=='title')R=[{i:[[60,40,600,150]],m:1.1},{i:[[30,192,660,150]],m:1},{i:[[80,338,560,60]],m:1},{i:[[80,402,560,56]],m:1},{i:[B(BTN.play,4)],m:1.6},{i:[B(BTN.rules,4)],m:1.6},{i:[[20,532,680,58]],m:1}];
+ else if(state=='lineup'){if(editName)R=[{i:nm,m:1}];else if(LU.tac)R=[{i:[B(TACP,3)],m:1}];
+  else if(LU.shop){const P0=SHOPP,y1=SHROW0-20,y2=SHROW0+10*SHRH+22,y3=SHROW0+11*SHRH-26;R=[{i:[[P0.x,P0.y,P0.w,y1-P0.y-2]],m:1},{i:[[P0.x+12,y1,112,160]],m:1},{i:[[P0.x+118,y1,P0.w-120,y2-y1]],m:1},{i:[[P0.x,y3,P0.w,P0.y+P0.h-y3]],m:1}]}
+  else{const hd={i:[TM&&!LU.phase?[6,2,112,38]:[6,2,1,1],[220,0,280,40],[590,4,128,34]],m:1},fld={i:[[22,32,446,468]],m:1},bn={i:[[500,34,204,246],[500,278,204,220]],m:1};
+   const bt=LU.phase?[{i:[B(TACBTN,3),B(LUBTN,3)],m:1.2}]:[{i:[B(TACBTN,3),B(SHOPBTN,3)],m:1.2},{i:[B(LUBTN,3)],m:1.5}];
+   R=[hd,fld,bn,...bt,{i:[[30,552,660,48]],m:1}]}}
+ else{const C=curComp;if(editName)R=[{i:nm,m:1}];else{
+  const bt=[{i:[B(CBTN.play,3)],m:1.5},{i:[B(CBTN.menu,3),B(CBTN.reset,3)],m:1.3},{i:[[0,576,720,24]],m:1}];
+  if(C.type=='league')R=[{i:[[180,6,360,62]],m:1.2},{i:[[36,68,648,260]],m:1},{i:[[40,334,300,152]],m:1.3},{i:[[380,334,300,152]],m:1.3},{i:[[20,488,680,26]],m:1},...bt];
+  else R=[{i:[[180,6,360,62]],m:1.2},{i:[[20,68,690,362]],m:1},{i:[[20,432,680,62]],m:1},...bt]}}
+ const G=10,AV=PW-20;let rows=R.map(r=>{const tw=r.i.reduce((a,b)=>a+b[2],0);return{i:r.i,s:Math.min(r.m,(AV-G*(r.i.length-1))/tw),h:Math.max(...r.i.map(b=>b[3]))}});
+ const gs=G*(rows.length-1),hs=()=>rows.reduce((a,r)=>a+r.h*r.s,0);let H=hs();const av=PH-24-gs;if(H>av){const f=av/H;rows.forEach(r=>r.s*=f);H=hs()}
+ const gap=G+Math.min(26,Math.max(0,av-H)/(rows.length+1));H+=gap*(rows.length-1);let y=(PH-H)/2;const out=[];
+ for(const r of rows){const w=r.i.reduce((a,b)=>a+b[2]*r.s,0)+G*(r.i.length-1);let x=(PW-w)/2;for(const b of r.i){out.push({sx:b[0],sy:b[1],sw:b[2],sh:b[3],s:r.s,dx:x,dy:y+(r.h-b[3])*r.s/2});x+=b[2]*r.s+G}y+=r.h*r.s+gap}
+ return out}
+function render(){if(!POR||!menuState()){renderL();return}
+ if(state=='rules'){ctx.setTransform(KM,0,0,KM,0,0);ctx.fillStyle='#05070a';ctx.fillRect(0,0,PW,PH);drawRules();return}
+ REG=layoutP();if(!offCv)offCv=document.createElement('canvas');const ow=Math.round(VW*K0),oh=Math.round(VH*K0);if(offCv.width!==ow||offCv.height!==oh){offCv.width=ow;offCv.height=oh}
+ const main=ctx;ctx=offCv.getContext('2d');try{renderL()}finally{ctx=main}
+ ctx.setTransform(KM,0,0,KM,0,0);ctx.fillStyle='#05070a';ctx.fillRect(0,0,PW,PH);bgP(state=='title'?(T*18)%Math.max(1,FH-80-PH*FW/PW):state=='lineup'?560:state=='comp'?300:300);
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';for(const g of REG)ctx.drawImage(offCv,g.sx*K0,g.sy*K0,g.sw*K0,g.sh*K0,g.dx,g.dy,g.sw*g.s,g.sh*g.s)}
+cv.addEventListener('pointermove',e=>{[mouseX,mouseY]=toLocal(e);if(rDrag&&rDrag.id==e.pointerId&&state=='rules'){const r=cv.getBoundingClientRect(),d=(e.clientY-rDrag.y)/r.height*(POR?PH:VH);if(Math.abs(d)>4)rDrag.moved=true;rulesScroll=clamp(rDrag.s-d,0,rulesMax);return}if(state=='lineup'){if(LU.shop){const r=shopRowAt(mouseX,mouseY);if(r>=0)LU.shop.row=r;return}if(LU.tac)return;const i=luAt(mouseX,mouseY);if(i>=0)LU.cur=i}});
 cv.addEventListener('wheel',e=>{if(state=='rules'){e.preventDefault();rulesScroll=clamp(rulesScroll+e.deltaY*0.6,0,rulesMax)}},{passive:false});
 // il tocco o il clic sul gioco non deve rubare il fuoco al nome che si sta scrivendo
 cv.addEventListener('mousedown',e=>{if(editName)e.preventDefault()});
@@ -285,7 +321,7 @@ cv.addEventListener('pointerdown',e=>{if(e.pointerType=='touch'||e.pointerType==
  if(state=='rules')rDrag={id:e.pointerId,y:e.clientY,s:rulesScroll,moved:false};
  if(state=='title'){if(inBtn(BTN.rules,x,y)){state='rules';rulesScroll=0;return}if(inBtn(BTN.play,x,y)){startMode();return}for(let i=0;i<3;i++){if(Math.abs(x-(VW/2+(i-1)*170))<75&&Math.abs(y-440)<18)diff=i;if(Math.abs(x-(VW/2+(i-1)*190))<85&&Math.abs(y-378)<18)mode=i}return}
  if(state=='comp'){if(editName){endName(true);return}if(inBtn(CBTN.play,x,y))compPlay();else if(inBtn(CBTN.menu,x,y))state='title';else if(inBtn(CBTN.reset,x,y))compRestart();return}
- if(state=='rules'){if(inBtn(BTN.back,x,y)){rDrag=null;state='title'}return}
+ if(state=='rules'){if(inBtn(backB(),x,y)){rDrag=null;state='title'}return}
  if(state=='lineup'){if(editName){endName(true);return}if(TM&&!LU.phase&&!LU.shop&&!LU.tac&&inBtn(LUBACK,x,y)){luKey('Escape');return}if(LU.shop){shopClick(x,y);return}if(LU.tac){tacClick(x,y);return}if(!LU.phase&&inBtn(NAMEBOX,x,y)){startName();return}const i=luAt(x,y);if(i>=0)luPress(i);return}
  if(state=='end'){if(curComp)state='comp';else openLineup(0)}});
 function pollPad(){padAx=[0,0];const gps=navigator.getGamepads?navigator.getGamepads():[];const gp=gps&&gps[0];if(!gp)return;
@@ -538,9 +574,9 @@ function drawMini(){const mx=VW-58,my=HUD+10,mw=40,mh=88,sx=mw/AW,sy=mh/AH;ctx.f
  ctx.strokeStyle='rgba(111,195,255,0.35)';ctx.beginPath();ctx.moveTo(mx,my+mh/2);ctx.lineTo(mx+mw,my+mh/2);ctx.stroke();
  ctx.fillStyle='rgba(255,255,255,0.08)';ctx.fillRect(mx,my+camY*sy,mw,VIEWH*sy);
  for(const p of P){if(p.out)continue;ctx.fillStyle=p===ctrl?'#ffe066':p.role=='GK'?'#ffc61a':TEAMS[p.t].c1;ctx.fillRect(mx+p.x*sx-1.5,my+p.y*sy-1.5,3,3)}ctx.fillStyle='#fff';ctx.fillRect(mx+B.x*sx-1.5,my+B.y*sy-1.5,3,3)}
-function overlayFx(){blit(sprite('ovl'+crt,VW,VH,g=>{const v=g.createRadialGradient(VW/2,VH/2+20,VH*0.35,VW/2,VH/2,VH*0.85);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,0.55)');
+function overlayFx(){if(POR)return;blit(sprite('ovl'+crt,VW,VH,g=>{const v=g.createRadialGradient(VW/2,VH/2+20,VH*0.35,VW/2,VH/2,VH*0.85);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,0.55)');
  g.fillStyle=v;g.fillRect(0,0,VW,VH);if(crt){g.fillStyle=g.createPattern(scanCv,'repeat');g.fillRect(0,0,VW,VH)}}),0,0,VW,VH)}
-function drawTitle(){const off=(T*18)%(AH-VH);ctx.drawImage(floorCv,0,(off+40)*RS,FW*RS,VH*RS,0,0,VW,VH);ctx.fillStyle='rgba(4,6,9,0.74)';ctx.fillRect(0,0,VW,VH);
+function drawTitle(){if(!POR){const off=(T*18)%(AH-VH);ctx.drawImage(floorCv,0,(off+40)*RS,FW*RS,VH*RS,0,0,VW,VH);ctx.fillStyle='rgba(4,6,9,0.74)';ctx.fillRect(0,0,VW,VH)}
  blit(sprite('logo',VW,200,c=>{c.font='92px '+FONT;c.textAlign='center';c.textBaseline='middle';const g=c.createLinearGradient(0,70,0,150);g.addColorStop(0,'#ffffff');g.addColorStop(0.45,'#a9b6c4');g.addColorStop(0.52,'#3c4652');g.addColorStop(0.7,'#9aa7b5');g.addColorStop(1,'#e6edf3');
   c.lineWidth=8;c.strokeStyle='#000';c.strokeText('ARENA 2100',VW/2,110);c.save();c.shadowColor='#3aa0ff';c.shadowBlur=26;c.fillStyle=g;c.fillText('ARENA 2100',VW/2,110);c.restore();
   txt('lo sport più brutale del futuro',VW/2,168,20,'#ff7a5c',null,0,'#ff3b30')}),0,0,VW,200);
@@ -550,7 +586,7 @@ function drawTitle(){const off=(T*18)%(AH-VH);ctx.drawImage(floorCv,0,(off+40)*R
  txt('MODALITÀ',VW/2,350,15,'#8fa0b3');MODES.forEach((d,i)=>txt(d,VW/2+(i-1)*190,378,22,i==mode?'#ffe066':'#5b6676',null,0,i==mode?'#c9a900':null));
  txt('DIFFICOLTÀ',VW/2,414,15,'#8fa0b3');DIFF.forEach((d,i)=>txt((i+1)+'  '+d.name,VW/2+(i-1)*170,440,22,i==diff?'#ffe066':'#5b6676',null,0,i==diff?'#c9a900':null));
  drawBtn(BTN.play,'GIOCA',inBtn(BTN.play,mouseX,mouseY)||Math.sin(T*4)>0.6);drawBtn(BTN.rules,'REGOLE',inBtn(BTN.rules,mouseX,mouseY));
- txt(TM?(innerHeight>innerWidth?'menu più comodi in orizzontale, la partita va bene in tutti e due i versi':'tocca modalità e difficoltà, poi GIOCA'):'frecce per la modalità, 1 2 3 difficoltà, SPAZIO per giocare, R regole',VW/2,548,15,TM&&innerHeight>innerWidth?'#ffe066':'#c5d0dc');
+ txt(TM?'tocca modalità e difficoltà, poi GIOCA':'frecce per la modalità, 1 2 3 difficoltà, SPAZIO per giocare, R regole',VW/2,548,15,'#c5d0dc');
  txt(modeInfo(),VW/2,578,12,'#6c7888');overlayFx()}
 
 const RULES=[
@@ -598,7 +634,7 @@ const RULES=[
 ['h','COMANDI'],
 ['p','Frecce o WASD per muoversi. Barra spaziatrice, X o K: con la palla, tocco breve per il passaggio rasoterra o il tiro, pressione lunga per il pallonetto che scavalca gli avversari; senza palla, carica. Il controllo passa da solo al compagno più vicino alla palla. Nello schieramento: T tattica, L allenamento e cure, N nome della squadra. Nel menu: frecce sinistra e destra per la modalità, 1, 2 e 3 per la difficoltà, barra spaziatrice o INVIO per giocare, R per le regole. P pausa, M audio, C effetto schermo. Il joypad funziona con la levetta e il tasto principale.'],
 ['h','SU TELEFONO E TABLET'],
-['p','Si gioca in tutte e due le posizioni: col telefono in verticale il campo riempie la parte alta dello schermo e i comandi stanno sotto, in orizzontale il campo è ingrandito e i comandi stanno ai lati. In partita metti il pollice sinistro in un punto qualsiasi della metà sinistra dello schermo: lì compare il joystick, e trascinando muovi il giocatore. Tutta la metà destra fa da pulsante d\'azione, quello rosso in basso a destra: con la palla un tocco breve è il passaggio rasoterra o il tiro, tenendo premuto parte il pallonetto (il pulsante diventa giallo); senza palla è la carica. Il tasto II (in alto a destra, o in basso al centro col telefono in verticale) mette in pausa, e dalla pausa accendi o spegni audio ed effetto schermo. Nei menu, nello schieramento, nella tattica, nell\'allenamento e nel campionato si tocca direttamente quello che si vuole scegliere; per uscire dallo schieramento c\'è ESCI in alto a sinistra. Per cambiare il nome della squadra tocca il nome: si apre la tastiera del telefono, e un tocco fuori dal riquadro conferma. Le regole si scorrono trascinando col dito.'],
+['p','Si gioca in tutte e due le posizioni: col telefono in verticale il campo riempie la parte alta dello schermo e i comandi stanno sotto, in orizzontale il campo è ingrandito e i comandi stanno ai lati. Anche menu, schieramento, tattica, allenamento, campionato e coppa si adattano: in verticale vengono ricomposti in colonna a tutto schermo. In partita metti il pollice sinistro in un punto qualsiasi della metà sinistra dello schermo: lì compare il joystick, e trascinando muovi il giocatore. Tutta la metà destra fa da pulsante d\'azione, quello rosso in basso a destra: con la palla un tocco breve è il passaggio rasoterra o il tiro, tenendo premuto parte il pallonetto (il pulsante diventa giallo); senza palla è la carica. Il tasto II (in alto a destra, o in basso al centro col telefono in verticale) mette in pausa, e dalla pausa accendi o spegni audio ed effetto schermo. Nei menu, nello schieramento, nella tattica, nell\'allenamento e nel campionato si tocca direttamente quello che si vuole scegliere; per uscire dallo schieramento c\'è ESCI in alto a sinistra. Per cambiare il nome della squadra tocca il nome: si apre la tastiera del telefono, e un tocco fuori dal riquadro conferma. Le regole si scorrono trascinando col dito.'],
 ];
 /* ---------- volti pixel art generati a caso (uno per giocatore, sempre lo stesso) ---------- */
 const SKIN=['#f6d7bd','#ebbd96','#d39a6a','#b07448','#8a5532','#5e3a22'];
@@ -673,10 +709,10 @@ function drawNameEdit(){ctx.fillStyle='rgba(0,0,0,0.75)';ctx.fillRect(0,0,VW,VH)
  txt('NOME DELLA TUA SQUADRA',VW/2,y+30,18,'#ffe066',null,3);inset(x+40,y+56,w-80,46);
  const v=nameIn.value;ctx.font='30px '+FONT;const tw=ctx.measureText(v).width;txt(v,VW/2,y+80,30,'#ffffff',null,0,TEAMS[0].c1);
  if(Math.sin(T*8)>0){ctx.fillStyle='#ffe066';ctx.fillRect(VW/2+tw/2+4,y+64,3,30)}
- txt('scrivi il nome (massimo 12 caratteri)',VW/2,y+124,13,'#c5d0dc');txt(TM?'tocca il riquadro per la tastiera, Fine o un tocco fuori per confermare':'INVIO per confermare, ESC per annullare',VW/2,y+148,TM?13:12,'#8fa0b3')}
+ txt('scrivi il nome (massimo 12 caratteri)',VW/2,y+124,13,'#c5d0dc');txt(TM?'tocca il riquadro per scrivere, fuori per confermare':'INVIO per confermare, ESC per annullare',VW/2,y+148,TM?13:12,'#8fa0b3')}
 // col dito il campo di testo invisibile sta proprio sopra il riquadro del nome, così toccandolo si riapre la tastiera
 function placeName(on){if(!on){nameIn.style.left='-1000px';nameIn.style.top='0';nameIn.style.width='10px';nameIn.style.height='';return}
- const r=cv.getBoundingClientRect(),k=r.width/VW;nameIn.style.left=(r.left+(VW/2-230)*k)+'px';nameIn.style.top=(r.top+200*k)+'px';nameIn.style.width=(460*k)+'px';nameIn.style.height=(170*k)+'px'}
+ if(POR&&menuState())REG=layoutP();const[l,t,k]=l2s(VW/2-230,200);nameIn.style.left=l+'px';nameIn.style.top=t+'px';nameIn.style.width=(460*k)+'px';nameIn.style.height=(170*k)+'px'}
 /* ---------- schermata di schieramento e sostituzioni ---------- */
 let LU={phase:0,cur:0,sel:-1,start:[],msg:'',msgT:0};
 const CW=88,CH=100,MAXSUB=3;
@@ -819,7 +855,7 @@ function drawCard(i){const R=ROS[0],pl=R.pl[luId(i)],r=luRect(i),cur=LU.cur==i,s
  if(inn)txt('ENTRA',r.x+r.w/2,r.y+60,10,'#4cd964',null,3);if(out)txt('ESCE',r.x+r.w/2,r.y+60,10,'#c5d0dc',null,3);
  const gr=grade(pl);txt(gr.code,r.x+6,r.y+12,13,gr.col,'left',3);
  if(sel||cur){ctx.save();const c=sel?'#6fc3ff':'#ffe066';ctx.strokeStyle=c;ctx.shadowColor=c;ctx.shadowBlur=12;ctx.lineWidth=sel?3:2;ctx.strokeRect(r.x-1.5,r.y-1.5,r.w+3,r.h+3);ctx.restore()}}
-function drawLineup(){ctx.drawImage(floorCv,0,(560+40)*RS,FW*RS,VH*RS,0,0,VW,VH);ctx.fillStyle='rgba(4,6,9,0.8)';ctx.fillRect(0,0,VW,VH);
+function drawLineup(){if(!POR){ctx.drawImage(floorCv,0,(560+40)*RS,FW*RS,VH*RS,0,0,VW,VH);ctx.fillStyle='rgba(4,6,9,0.8)';ctx.fillRect(0,0,VW,VH);}
  const R=ROS[0];
  // campo stilizzato dietro i titolari
  ctx.save();ctx.fillStyle='rgba(20,40,70,0.35)';ctx.fillRect(26,60,438,436);ctx.strokeStyle='rgba(150,215,255,0.35)';ctx.lineWidth=2;ctx.strokeRect(26,60,438,436);
@@ -911,7 +947,7 @@ function drawCup(C){txt('COPPA',VW/2,26,28,'#ffffff',null,4,'#3aa0ff');txt(C.don
  if(champ==0)txt('HAI VINTO LA COPPA!',VW/2,452,30,'#ffe066',null,4,'#c9a900');
  else if(out>=0)txt('ELIMINATO '+['NEI QUARTI','IN SEMIFINALE','IN FINALE'][out],VW/2,452,22,'#ff6b5a',null,4);
  else if(!C.done){txt(CUPR[C.round]+': '+TEAMS[0].name+' contro '+tname(C,myOpp(C)),VW/2,452,17,'#ffffff',null,3);txt('in caso di parità si gioca il supplementare: vince chi segna per primo',VW/2,482,12,'#8fa0b3')}}
-function drawComp(){const C=curComp;ctx.drawImage(floorCv,0,(820+40)*RS,FW*RS,VH*RS,0,0,VW,VH);ctx.fillStyle='rgba(4,6,9,0.84)';ctx.fillRect(0,0,VW,VH);
+function drawComp(){const C=curComp;if(!POR){ctx.drawImage(floorCv,0,(820+40)*RS,FW*RS,VH*RS,0,0,VW,VH);ctx.fillStyle='rgba(4,6,9,0.84)';ctx.fillRect(0,0,VW,VH);}
  if(C.type=='league')drawLeague(C);else drawCup(C);const hot=b=>inBtn(b,mouseX,mouseY),conf=T-resetT<3;
  drawBtn(CBTN.play,C.done?(C.type=='league'?'NUOVO CAMPIONATO':'NUOVA COPPA'):'GIOCA',hot(CBTN.play)||(!C.done&&Math.sin(T*4)>0.6));drawBtn(CBTN.menu,'MENU',hot(CBTN.menu));drawBtn(CBTN.reset,conf?'CONFERMI?':'RICOMINCIA',hot(CBTN.reset)||conf);
  txt(conf?'premi di nuovo RICOMINCIA (o CANC) per cancellare '+(C.type=='league'?'questo campionato':'questa coppa'):(TM?'tocca '+(C.done?(C.type=='league'?'NUOVO CAMPIONATO':'NUOVA COPPA'):'GIOCA')+' per continuare, RICOMINCIA due volte per cancellare':'SPAZIO o INVIO per '+(C.done?'ricominciare':'giocare')+', ESC per il menu, CANC due volte per ricominciare da capo'),VW/2,588,TM?13:11,conf?'#ff8a80':'#6c7888');if(editName)drawNameEdit();overlayFx()}
@@ -923,17 +959,17 @@ function drawBtn(b,label,hot){ctx.save();const g=ctx.createLinearGradient(0,b.y,
  txt(label,b.x+b.w/2,b.y+b.h/2+1,19,hot?'#ffe066':'#ffffff',null,3)}
 let WRAPS=new Map();
 function wrap(text,w,size){const key=size+'|'+w+'|'+text;let out=WRAPS.get(key);if(out)return out;ctx.font=size+'px '+FONT;out=[];let line='';for(const word of text.split(' ')){const t=line?line+' '+word:word;if(ctx.measureText(t).width>w&&line){out.push(line);line=word}else line=t}if(line)out.push(line);WRAPS.set(key,out);return out}
-function drawRules(){ctx.drawImage(floorCv,0,(300+40)*RS,FW*RS,VH*RS,0,0,VW,VH);ctx.fillStyle='rgba(4,6,9,0.86)';ctx.fillRect(0,0,VW,VH);
- txt('REGOLE DEL GIOCO',VW/2,40,34,'#ffffff',null,4,'#3aa0ff');
- const top=78,bot=VH-72,x0=70,w=VW-140;ctx.save();ctx.beginPath();ctx.rect(0,top,VW,bot-top);ctx.clip();
+function drawRules(){const W=POR?PW:VW,H=POR?PH:VH;if(POR)bgP(340);if(!POR){ctx.drawImage(floorCv,0,(300+40)*RS,FW*RS,H*RS,0,0,W,H);ctx.fillStyle='rgba(4,6,9,0.86)';ctx.fillRect(0,0,W,H);}
+ txt('REGOLE DEL GIOCO',W/2,40,34,'#ffffff',null,4,'#3aa0ff');
+ const top=78,bot=H-72,x0=70,w=W-140;ctx.save();ctx.beginPath();ctx.rect(0,top,W,bot-top);ctx.clip();
  let y=top+10-rulesScroll;ctx.textAlign='left';ctx.textBaseline='top';
  for(const[k,t]of RULES){if(k=='h'){y+=10;ctx.font='16px '+FONT;ctx.fillStyle='#ffe066';ctx.fillText(t,x0,y);ctx.fillStyle='#ffe066';ctx.globalAlpha=0.4;ctx.fillRect(x0,y+21,w,1);ctx.globalAlpha=1;y+=30}
   else{const ls=wrap(t,w,14);if(y<bot&&y+ls.length*20>top){ctx.font='14px '+FONT;ctx.fillStyle='#d3dce6';for(const l of ls){if(y>top-20&&y<bot)ctx.fillText(l,x0,y);y+=20}}else y+=ls.length*20;y+=8}}
  ctx.restore();rulesMax=Math.max(0,y+rulesScroll-bot+10);rulesScroll=clamp(rulesScroll,0,rulesMax);
- if(rulesMax>0){const th=bot-top,bh=th*th/(th+rulesMax),by=top+(th-bh)*(rulesScroll/rulesMax);ctx.fillStyle='rgba(255,255,255,0.1)';ctx.fillRect(VW-40,top,4,th);ctx.fillStyle='#6fc3ff';ctx.fillRect(VW-40,by,4,bh);
-  if(rulesScroll<rulesMax){const gg=ctx.createLinearGradient(0,bot-30,0,bot);gg.addColorStop(0,'rgba(4,6,9,0)');gg.addColorStop(1,'rgba(4,6,9,0.95)');ctx.fillStyle=gg;ctx.fillRect(0,bot-30,VW-44,30)}}
- drawBtn(BTN.back,'INDIETRO',inBtn(BTN.back,mouseX,mouseY));txt(TM?'trascina col dito per scorrere':'frecce o rotellina per scorrere, ESC per tornare',VW/2,VH-10,TM?13:11,'#6c7888');overlayFx()}
-function render(){ctx.setTransform(K0,0,0,K0,0,0);ctx.fillStyle='#05070a';ctx.fillRect(0,0,VW,VH);
+ if(rulesMax>0){const th=bot-top,bh=th*th/(th+rulesMax),by=top+(th-bh)*(rulesScroll/rulesMax);ctx.fillStyle='rgba(255,255,255,0.1)';ctx.fillRect(W-40,top,4,th);ctx.fillStyle='#6fc3ff';ctx.fillRect(W-40,by,4,bh);
+  if(rulesScroll<rulesMax){const gg=ctx.createLinearGradient(0,bot-30,0,bot);gg.addColorStop(0,'rgba(4,6,9,0)');gg.addColorStop(1,'rgba(4,6,9,0.95)');ctx.fillStyle=gg;ctx.fillRect(0,bot-30,W-44,30)}}
+ drawBtn(backB(),'INDIETRO',inBtn(backB(),mouseX,mouseY));txt(TM?'trascina col dito per scorrere':'frecce o rotellina per scorrere, ESC per tornare',W/2,H-10,TM?13:11,'#6c7888');overlayFx()}
+function renderL(){ctx.setTransform(K0,0,0,K0,0,0);if(POR)ctx.clearRect(0,0,VW,VH);else{ctx.fillStyle='#05070a';ctx.fillRect(0,0,VW,VH)}
  if(state=='title'){drawTitle();return}
  if(state=='rules'){drawRules();return}
  if(state=='lineup'){drawLineup();return}
@@ -991,7 +1027,7 @@ function touchUI(){const v=wantVH();if(v!==VH){VH=v;VIEWH=VH-HUD;PAUSEB.res.y=VH
 let last=performance.now(),acc=0;
 function loop(now){let d=(now-last)/1000;last=now;if(d>0.1)d=0.1;if(shake>0)shake=Math.max(0,shake-d*30);
  let ts=1;if(hitStop>0){hitStop-=d;ts=0}else if(slowT>0){slowT-=d;ts=slowT>0.4?0.22:0.22+0.78*(1-Math.max(0,slowT)/0.4)}if(state!='goal'&&state!='play')slowT=0;
- acc+=d*ts;while(acc>=1/60){update(1/60);acc-=1/60}render();touchUI();requestAnimationFrame(loop)}
+ acc+=d*ts;while(acc>=1/60){update(1/60);acc-=1/60}if(wantPor()!==POR){resize();if(editName)placeName(TM)}render();touchUI();requestAnimationFrame(loop)}
 requestAnimationFrame(loop);cv.focus();
 window.__arena={zero(){pts[0]=pts[1]=0;stars={L:[-1,-1,-1,-1,-1],R:[-1,-1,-1,-1,-1]}},get COMPS(){return COMPS},get curComp(){return curComp},set mode(v){mode=v},startMode,compPlay,compRecord,set half(v){half=v},set timer(v){timer=v},openLineup,luPress,get ROS(){return ROS},get LU(){return LU},set auto(v){autoP=v},set st(v){state=v},get state(){return state},newMatch,update,get P(){return P},get B(){return B},pts,total:()=>[total(0),total(1)]};
 }
