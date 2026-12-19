@@ -25,6 +25,7 @@ canvas{touch-action:none}
 #fb{position:absolute;right:max(26px,env(safe-area-inset-right));bottom:max(26px,env(safe-area-inset-bottom));width:108px;height:108px;border-radius:50%;border:2px solid rgba(255,184,168,.75);background:radial-gradient(circle at 40% 35%,rgba(255,150,120,.6),rgba(200,40,15,.42) 65%,rgba(110,23,12,.3));color:#fff;font-size:15px;display:flex;align-items:center;justify-content:center;text-align:center;text-shadow:0 2px 0 #000;opacity:.8}
 #fb.dn{opacity:1;transform:scale(.93);box-shadow:0 0 22px rgba(255,90,60,.7)}
 #fb.lob{border-color:#ffe066;color:#ffe066}
+body.tall #pb{top:auto;right:auto;left:50%;margin-left:-22px;bottom:max(30px,env(safe-area-inset-bottom))}
 #pb{pointer-events:auto;position:absolute;right:max(10px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:44px;height:44px;border-radius:8px;border:2px solid rgba(168,214,255,.5);background:rgba(10,14,20,.6);color:#a8d6ff;font-size:16px;display:flex;align-items:center;justify-content:center}
 #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
 canvas{display:block;outline:none}
@@ -38,7 +39,9 @@ canvas{display:block;outline:none}
 {
 'use strict';
 const cv=document.getElementById('c');let ctx=cv.getContext('2d');
-const VW=720,VH=600,HUD=56,AW=640,AH=1400,OX=40,VIEWH=VH-HUD;
+const VW=720,HUD=56,AW=640,AH=1400,OX=40;
+// VH cambia solo in partita col dito: più alto col telefono in verticale, più basso (più ingrandito) in orizzontale
+let VH=600,VIEWH=VH-HUD;
 const GOALW=150,GL=AW/2-GOALW/2,GR=AW/2+GOALW/2,BR=7,PR=12,HALF=90;
 const SY=[0.3,0.4,0.5,0.6,0.7].map(f=>f*AH);
 const WARPY=[0.18*AH,0.82*AH],ELECY=[0.09*AH,0.91*AH];
@@ -64,7 +67,7 @@ let TM=!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches),touchAx=[0,
 
 // la risoluzione interna è limitata a 3 volte quella logica: oltre non si vede differenza e su schermi 4K si risparmiano milioni di pixel per fotogramma
 let CACHE={};
-function resize(){const dpr=window.devicePixelRatio||1;const s=Math.min(innerWidth/VW,innerHeight/VH),k=Math.min(s*dpr,3);cv.style.width=(VW*s)+'px';cv.style.height=(VH*s)+'px';cv.width=Math.round(VW*k);cv.height=Math.round(VH*k);K0=k;CACHE={}}
+function resize(){const dpr=window.devicePixelRatio||1;const s=Math.min(innerWidth/VW,innerHeight/VH),tall=VH>600;document.getElementById('wrap').style.alignItems=tall?'flex-start':'center';document.body.classList.toggle('tall',tall);k=Math.min(s*dpr,3);cv.style.width=(VW*s)+'px';cv.style.height=(VH*s)+'px';cv.width=Math.round(VW*k);cv.height=Math.round(VH*k);K0=k;CACHE={}}
 addEventListener('resize',resize);resize();
 
 /* ---------- audio ---------- */
@@ -542,12 +545,12 @@ function drawTitle(){const off=(T*18)%(AH-VH);ctx.drawImage(floorCv,0,(off+40)*R
   c.lineWidth=8;c.strokeStyle='#000';c.strokeText('ARENA 2100',VW/2,110);c.save();c.shadowColor='#3aa0ff';c.shadowBlur=26;c.fillStyle=g;c.fillText('ARENA 2100',VW/2,110);c.restore();
   txt('lo sport più brutale del futuro',VW/2,168,20,'#ff7a5c',null,0,'#ff3b30')}),0,0,VW,200);
  const sh=((T*0.45)%2)*VW*1.4-VW*0.2;ctx.save();ctx.globalCompositeOperation='lighter';const sg=ctx.createLinearGradient(sh-60,0,sh+60,0);sg.addColorStop(0,'rgba(255,255,255,0)');sg.addColorStop(0.5,'rgba(255,255,255,0.25)');sg.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=sg;ctx.fillRect(0,60,VW,100);ctx.restore();
- const L=TM?['Joystick a sinistra: muovi il giocatore evidenziato','Pulsante a destra con la palla: tocco = rasoterra, tieni premuto = pallonetto','Pulsante a destra senza palla: carica e placca l\'avversario']:['Frecce o WASD: muovi il giocatore evidenziato','SPAZIO o X con la palla: tocco = rasoterra, tieni premuto = pallonetto','SPAZIO senza palla: carica e placca l\'avversario'];L.push('Stelle sulle pareti 2 punti, fila completa +10, infortunio +10','Pedane MULT: il gol vale fino al doppio. Cupole, varchi e strisce elettriche',TM?'II in alto a destra per pausa, audio ed effetto schermo':'P pausa, M audio, C effetto schermo, gamepad supportato');
+ const L=TM?['Joystick a sinistra: muovi il giocatore evidenziato','Pulsante a destra con la palla: tocco = rasoterra, tieni premuto = pallonetto','Pulsante a destra senza palla: carica e placca l\'avversario']:['Frecce o WASD: muovi il giocatore evidenziato','SPAZIO o X con la palla: tocco = rasoterra, tieni premuto = pallonetto','SPAZIO senza palla: carica e placca l\'avversario'];L.push('Stelle sulle pareti 2 punti, fila completa +10, infortunio +10','Pedane MULT: il gol vale fino al doppio. Cupole, varchi e strisce elettriche',TM?'tasto II per pausa, audio ed effetto schermo':'P pausa, M audio, C effetto schermo, gamepad supportato');
  L.forEach((s,i)=>txt(s,VW/2,206+i*24,15,'#c5d0dc'));
  txt('MODALITÀ',VW/2,350,15,'#8fa0b3');MODES.forEach((d,i)=>txt(d,VW/2+(i-1)*190,378,22,i==mode?'#ffe066':'#5b6676',null,0,i==mode?'#c9a900':null));
  txt('DIFFICOLTÀ',VW/2,414,15,'#8fa0b3');DIFF.forEach((d,i)=>txt((i+1)+'  '+d.name,VW/2+(i-1)*170,440,22,i==diff?'#ffe066':'#5b6676',null,0,i==diff?'#c9a900':null));
  drawBtn(BTN.play,'GIOCA',inBtn(BTN.play,mouseX,mouseY)||Math.sin(T*4)>0.6);drawBtn(BTN.rules,'REGOLE',inBtn(BTN.rules,mouseX,mouseY));
- txt(TM?(innerHeight>innerWidth?'gira il telefono in orizzontale per giocare meglio':'tocca modalità e difficoltà, poi GIOCA'):'frecce per la modalità, 1 2 3 difficoltà, SPAZIO per giocare, R regole',VW/2,548,15,TM&&innerHeight>innerWidth?'#ffe066':'#c5d0dc');
+ txt(TM?(innerHeight>innerWidth?'menu più comodi in orizzontale, la partita va bene in tutti e due i versi':'tocca modalità e difficoltà, poi GIOCA'):'frecce per la modalità, 1 2 3 difficoltà, SPAZIO per giocare, R regole',VW/2,548,15,TM&&innerHeight>innerWidth?'#ffe066':'#c5d0dc');
  txt(modeInfo(),VW/2,578,12,'#6c7888');overlayFx()}
 
 const RULES=[
@@ -595,7 +598,7 @@ const RULES=[
 ['h','COMANDI'],
 ['p','Frecce o WASD per muoversi. Barra spaziatrice, X o K: con la palla, tocco breve per il passaggio rasoterra o il tiro, pressione lunga per il pallonetto che scavalca gli avversari; senza palla, carica. Il controllo passa da solo al compagno più vicino alla palla. Nello schieramento: T tattica, L allenamento e cure, N nome della squadra. Nel menu: frecce sinistra e destra per la modalità, 1, 2 e 3 per la difficoltà, barra spaziatrice o INVIO per giocare, R per le regole. P pausa, M audio, C effetto schermo. Il joypad funziona con la levetta e il tasto principale.'],
 ['h','SU TELEFONO E TABLET'],
-['p','Si gioca meglio col telefono in orizzontale. In partita metti il pollice sinistro in un punto qualsiasi della metà sinistra dello schermo: lì compare il joystick, e trascinando muovi il giocatore. Tutta la metà destra fa da pulsante d\'azione, quello rosso in basso a destra: con la palla un tocco breve è il passaggio rasoterra o il tiro, tenendo premuto parte il pallonetto (il pulsante diventa giallo); senza palla è la carica. Il tasto II in alto a destra mette in pausa, e dalla pausa accendi o spegni audio ed effetto schermo. Nei menu, nello schieramento, nella tattica, nell\'allenamento e nel campionato si tocca direttamente quello che si vuole scegliere; per uscire dallo schieramento c\'è ESCI in alto a sinistra. Per cambiare il nome della squadra tocca il nome: si apre la tastiera del telefono, e un tocco fuori dal riquadro conferma. Le regole si scorrono trascinando col dito.'],
+['p','Si gioca in tutte e due le posizioni: col telefono in verticale il campo riempie la parte alta dello schermo e i comandi stanno sotto, in orizzontale il campo è ingrandito e i comandi stanno ai lati. In partita metti il pollice sinistro in un punto qualsiasi della metà sinistra dello schermo: lì compare il joystick, e trascinando muovi il giocatore. Tutta la metà destra fa da pulsante d\'azione, quello rosso in basso a destra: con la palla un tocco breve è il passaggio rasoterra o il tiro, tenendo premuto parte il pallonetto (il pulsante diventa giallo); senza palla è la carica. Il tasto II (in alto a destra, o in basso al centro col telefono in verticale) mette in pausa, e dalla pausa accendi o spegni audio ed effetto schermo. Nei menu, nello schieramento, nella tattica, nell\'allenamento e nel campionato si tocca direttamente quello che si vuole scegliere; per uscire dallo schieramento c\'è ESCI in alto a sinistra. Per cambiare il nome della squadra tocca il nome: si apre la tastiera del telefono, e un tocco fuori dal riquadro conferma. Le regole si scorrono trascinando col dito.'],
 ];
 /* ---------- volti pixel art generati a caso (uno per giocatore, sempre lo stesso) ---------- */
 const SKIN=['#f6d7bd','#ebbd96','#d39a6a','#b07448','#8a5532','#5e3a22'];
@@ -948,8 +951,8 @@ function render(){ctx.setTransform(K0,0,0,K0,0,0);ctx.fillStyle='#05070a';ctx.fi
  overlayFx();drawHUD();drawMini();drawPortrait();
  if(msgT>0&&state!='end'){ctx.globalAlpha=Math.min(1,msgT*2);const sz=msg.length>14?38:58;blit(sprite('msg'+msg+msgCol,VW,120,()=>txt(msg,VW/2,60,sz,msgCol,null,6,msgCol)),0,HUD+VIEWH/2-100,VW,120);ctx.globalAlpha=1}
  if(paused&&state!='end'){ctx.fillStyle='rgba(0,0,0,0.6)';ctx.fillRect(0,HUD,VW,VIEWH);txt('PAUSA',VW/2,VH/2-10,60,'#fff',null,5,'#3aa0ff');if(TM){drawBtn(PAUSEB.res,'RIPRENDI',true);drawBtn(PAUSEB.aud,muted?'AUDIO NO':'AUDIO SÌ',false);drawBtn(PAUSEB.crt,crt?'EFFETTO SÌ':'EFFETTO NO',false)}else txt('P per riprendere',VW/2,VH/2+40,17,'#c5d0dc')}
- if(state=='end'){ctx.fillStyle='rgba(0,0,0,0.72)';ctx.fillRect(0,HUD,VW,VIEWH);const a=total(0),b=total(1);txt('FINE PARTITA',VW/2,HUD+130,56,'#fff',null,5,'#3aa0ff');
-  txt(a+'  -  '+b,VW/2,HUD+205,64,'#ffe066',null,5,'#c9a900');txt(a>b?'HAI VINTO':a<b?'HAI PERSO':'PAREGGIO',VW/2,HUD+275,34,a>b?'#4cd964':a<b?'#ff6b5a':'#c5d0dc',null,4);
+ if(state=='end'){const EY=HUD+(VIEWH-544)/2;ctx.fillStyle='rgba(0,0,0,0.72)';ctx.fillRect(0,HUD,VW,VIEWH);const a=total(0),b=total(1);txt('FINE PARTITA',VW/2,EY+130,56,'#fff',null,5,'#3aa0ff');
+  txt(a+'  -  '+b,VW/2,EY+205,64,'#ffe066',null,5,'#c9a900');txt(a>b?'HAI VINTO':a<b?'HAI PERSO':'PAREGGIO',VW/2,EY+275,34,a>b?'#4cd964':a<b?'#ff6b5a':'#c5d0dc',null,4);
   txt('crediti guadagnati: '+credits[0]+'   totale: '+(ROS[0].cash||0),VW/2,HUD+325,17,'#8fa0b3');txt((TM?'tocca per ':'SPAZIO per ')+(curComp?(curComp.type=='league'?'vedere la classifica':'vedere il tabellone'):TM?'la prossima partita':'la prossima partita, ESC per il menu'),VW/2,HUD+380,19,'#fff')}}
 const PAUSEB={res:{x:VW/2-110,y:VH/2+40,w:220,h:46},aud:{x:VW/2-225,y:VH/2+104,w:210,h:40},crt:{x:VW/2+15,y:VH/2+104,w:210,h:40}};
 
@@ -980,7 +983,9 @@ addEventListener('pointerup',tUp);addEventListener('pointercancel',tUp);
 addEventListener('contextmenu',e=>{if(TM)e.preventDefault()});
 addEventListener('touchmove',e=>{if(e.target!==nameIn)e.preventDefault()},{passive:false});
 addEventListener('resize',()=>{if(tch.joy==null)joyHome();if(editName)placeName(TM)});joyHome();
-function touchUI(){const on=TM&&inMatch()&&!paused;if(TC.classList.contains('on')!==on){TC.classList.toggle('on',on);if(!on){joyRelease();fireUp()}}
+function wantVH(){if(!TM||!(inMatch()||state=='end'))return 600;const W=innerWidth,H=innerHeight;
+ if(H>W)return clamp(Math.round(VW*H*0.68/W),600,1300);return clamp(Math.round(VW*H/(W*0.84)),440,600)}
+function touchUI(){const v=wantVH();if(v!==VH){VH=v;VIEWH=VH-HUD;PAUSEB.res.y=VH/2+40;PAUSEB.aud.y=PAUSEB.crt.y=VH/2+104;resize();if(tch.joy==null)joyHome()}const on=TM&&inMatch()&&!paused;if(TC.classList.contains('on')!==on){TC.classList.toggle('on',on);if(!on){joyRelease();fireUp()}}
  if(!on)return;const lab=ctrl&&B.owner===ctrl?(charging&&chargeT>0.22?'PALLONETTO':'TIRO'):'PLACCA';if(lab!==tch.lab){tch.lab=lab;FBL.textContent=lab;FB.classList.toggle('lob',lab=='PALLONETTO')}}
 
 let last=performance.now(),acc=0;
